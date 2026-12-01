@@ -1,53 +1,91 @@
 
 # API de Chamados de Suporte
 
-**Estudante:** Thalyson de Sousa Batista Maia
+## Identificação do estudante
 
-## Objetivo do Projeto
+- Nome: Thalyson de Sousa Batista Maia
+- Projeto: API de Chamados de Suporte
+- Atividade: Semana 02
 
-Desenvolver a estrutura inicial de uma API de chamados de suporte utilizando Python, Flask e uv para gerenciamento do ambiente e das dependências.
+## Descrição
 
-Nesta primeira etapa, foi implementada uma rota inicial para verificar o funcionamento da API.
+API desenvolvida com Flask para gerenciamento de chamados de suporte.
 
-## Tecnologias Utilizadas
+A aplicação permite cadastrar, listar e consultar chamados por identificador.
+
+Os dados são armazenados em memória utilizando estruturas de dados do Python, sem utilização de banco de dados.
+
+## Tecnologias utilizadas
 
 - Python
 - Flask
 - uv
-- Git e GitHub
+- JSON
 
-## Instalação das Dependências
+## Como executar o projeto
 
-Para instalar as dependências do projeto, execute:
+1. Clone o repositório:
 
-```bash
-uv sync --locked
-```
+   git clone https://github.com/thalysonmaia-netizen/api-chamados-suporte.git
 
-## Como Executar
+2. Entre na pasta:
 
-Execute o seguinte comando:
+   cd api-chamados-suporte
 
-```bash
-uv run flask --app app run --host=0.0.0.0 --port=5000
-```
+3. Instale as dependências:
 
-## Rota Inicial
+   uv sync
 
-**Método:** GET
+4. Execute a aplicação:
 
-**Endereço:** http://localhost:5000/
+   uv run python app.py
 
-## Resposta Esperada
+A API estará disponível em:
 
-Código HTTP: 200
+http://127.0.0.1:5000
 
-```json
+## Endpoints
+
+### 1. Rota inicial
+
+GET /
+
+Retorna uma mensagem informando que a API está funcionando.
+
+### 2. Cadastrar chamado
+
+POST /chamados
+
+Exemplo de JSON:
+
 {
-  "mensagem": "API de chamados em funcionamento"
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media"
 }
-```
 
-## Status do Projeto
+Retorna o chamado cadastrado com identificador,
+status inicial aberto e HTTP 201.
 
-Etapa 01: Estrutura inicial da API implementada.
+### 3. Listar chamados
+
+GET /chamados
+
+Retorna todos os chamados cadastrados.
+
+Quando não existem registros, retorna um array vazio.
+
+### 4. Consultar chamado por ID
+
+GET /chamados/1
+
+Retorna os dados do chamado correspondente.
+
+Caso não seja encontrado, retorna HTTP 404
+com a mensagem "Chamado não encontrado".
+
+## Observação
+
+Os dados são armazenados apenas em memória.
+Portanto, são perdidos quando o servidor é reiniciado.
