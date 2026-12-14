@@ -1,25 +1,36 @@
-# Relatório de Testes - Semana 03
+# TESTES – Semana 04
+## API de Chamados com SQLite
 
-Projeto: API de Chamados de Suporte
-Tecnologia: Flask e Flasgger
+**Projeto:** API de Chamados de Suporte  
+**Tecnologia:** Python, Flask e SQLite
 
-| Nº | Teste | Resultado esperado | Resultado obtido | Situação |
-|---|---|---|---|---|
-| 1 | GET / | 200 | 200 | Aprovado |
-| 2 | POST /chamados | 201 | 201 | Aprovado |
-| 3 | GET /chamados | 200 | 200 | Aprovado |
-| 4 | GET /chamados/1 | 200 | 200 | Aprovado |
-| 5 | GET /chamados/999 | 404 | 404 | Aprovado |
-| 6 | PUT /chamados/1 | 200 | 200 | Aprovado |
-| 7 | PUT /chamados/999 | 404 | 404 | Aprovado |
-| 8 | DELETE /chamados/1 | 204 | 204 | Aprovado |
-| 9 | DELETE /chamados/999 | 404 | 404 | Aprovado |
-| 10 | POST /chamados com JSON inválido | 400 | 400 | Aprovado |
+### 1. Testes funcionais
 
-## Conclusão
+| Teste | Resultado esperado | Resultado obtido |
+|---|---|---|
+| POST `/chamados` | 201 – Chamado criado | Pendente de execução |
+| GET `/chamados` | 200 – Lista de chamados | Pendente de execução |
+| GET `/chamados/<id>` existente | 200 – Chamado encontrado | Pendente de execução |
+| GET `/chamados/<id>` inexistente | 404 – Chamado não encontrado | Pendente de execução |
+| PUT `/chamados/<id>` existente | 200 – Chamado atualizado | Pendente de execução |
+| PUT `/chamados/<id>` inexistente | 404 – Chamado não encontrado | Pendente de execução |
+| DELETE `/chamados/<id>` existente | 204 – Chamado removido | Pendente de execução |
+| DELETE `/chamados/<id>` inexistente | 404 – Chamado não encontrado | Pendente de execução |
+| POST com dados inválidos | 400 – Dados inválidos | Pendente de execução |
+| GET `/chamados` sem registros | 200 – Lista vazia `[]` | Pendente de execução |
 
-Os testes verificam as operações de criação, consulta, atualização e
-exclusão de chamados, incluindo situações de registros inexistentes
-e dados inválidos.
+### 2. Testes de persistência
 
-Todos os testes foram aprovados.
+| Teste | Resultado esperado | Resultado obtido |
+|---|---|---|
+| Criar chamado e reiniciar a API | Chamado continua armazenado | Pendente de execução |
+| Atualizar chamado e reiniciar a API | Alterações permanecem salvas | Pendente de execução |
+| Excluir chamado e reiniciar a API | Chamado continua inexistente | Pendente de execução |
+| Alterar um chamado | Outros chamados permanecem inalterados | Pendente de execução |
+| Executar novamente a inicialização do banco | Dados existentes são preservados | Pendente de execução |
+
+### 3. Considerações finais
+
+Os testes funcionais e de persistência deverão ser executados para verificar o funcionamento da API com SQLite, incluindo operações de criação, consulta, atualização e exclusão.
+
+Os resultados finais serão registrados após a execução e a conferência de cada operação.

@@ -1,10 +1,12 @@
+from contextlib import contextmanager
+from pathlib import Path
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flasgger import Swagger
 
 app = Flask(__name__)
 
-# Configuração da documentação Swagger 2.0
 app.config["SWAGGER"] = {
     "title": "API de Chamados de Suporte",
     "uiversion": 3
@@ -12,53 +14,72 @@ app.config["SWAGGER"] = {
 
 swagger = Swagger(app)
 
-# Lista para armazenar os chamados em memória
-chamados = []
-
-# Identificador inicial
-proximo_id = 1
+BASE_DIR = Path(__file__).resolve().parent
+DATABASE = BASE_DIR / "instance" / "chamados.db"
 
 
-# ROTA INICIAL
+@contextmanager
+def conectar_banco():
+    conexao = sqlite3.connect(DATABASE)
+    conexao.row_factory = sqlite3.Row
+
+    try:
+        yield conexao
+        conexao.commit()
+    except Exception:
+        conexao.rollback()
+        raise
+    finally:
+        conexao.close()
+
+
+def chamado_para_dict(registro):
+    return {
+        "id": registro["id"],
+        "titulo": registro["titulo"],
+        "descricao": registro["descricao"],
+        "solicitante": registro["solicitante"],
+        "prioridade": registro["prioridade"],
+        "status": registro["status"]
+    }
+
+
+def validar_dados(dados, campos):
+    if not isinstance(dados, dict):
+        return False
+
+    for campo in campos:
+        valor = dados.get(campo)
+
+        if not isinstance(valor, str) or not valor.strip():
+            return False
+
+    return True
+
+
 @app.route("/", methods=["GET"])
 def inicio():
-    """
-    Rota inicial da API
+    """Verificação da API.
     ---
     tags:
       - Início
     responses:
       200:
-        description: API funcionando corretamente
-        schema:
-          type: object
-          properties:
-            mensagem:
-              type: string
-              example: API de chamados em funcionamento
+        description: API em funcionamento
     """
-    return jsonify({
-        "mensagem": "API de chamados em funcionamento"
-    }), 200
+    return jsonify({"mensagem": "API de chamados em funcionamento"}), 200
 
 
-# 1. CADASTRAR UM CHAMADO
 @app.route("/chamados", methods=["POST"])
-def cadastrar_chamado():
-    """
-    Cadastrar um novo chamado
+def criar_chamado():
+    """Cadastrar um chamado.
     ---
     tags:
       - Chamados
-    consumes:
-      - application/json
-    produces:
-      - application/json
     parameters:
       - in: body
         name: chamado
         required: true
-        description: Dados necessários para cadastrar um chamado
         schema:
           type: object
           required:
@@ -72,83 +93,79 @@ def cadastrar_chamado():
               example: Impressora sem conexão
             descricao:
               type: string
-              example: Impressora não está conectando ao computador
+              example: A impressora não conecta ao computador.
             solicitante:
               type: string
-              example: Ana
+              example: Thalyson
             prioridade:
               type: string
               example: media
     responses:
       201:
-        description: Chamado cadastrado com sucesso
+        description: Chamado cadastrado
       400:
-        description: Dados inválidos ou ausentes
+        description: Dados inválidos
     """
-    global proximo_id
+    dados = request.get_json(silent=True)
 
-    dados = request.get_json()
+    campos = ["titulo", "descricao", "solicitante", "prioridade"]
 
-    chamado = {
-        "id": proximo_id,
-        "titulo": dados["titulo"],
-        "descricao": dados["descricao"],
-        "solicitante": dados["solicitante"],
-        "prioridade": dados["prioridade"],
-        "status": "aberto"
-    }
+    if not validar_dados(dados, campos):
+        return jsonify({
+            "mensagem": "Dados inválidos. Informe todos os campos obrigatórios."
+        }), 400
 
-    chamados.append(chamado)
-    proximo_id += 1
+    with conectar_banco() as conexao:
+        cursor = conexao.execute(
+            """
+            INSERT INTO chamados
+            (titulo, descricao, solicitante, prioridade, status)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (
+                dados["titulo"].strip(),
+                dados["descricao"].strip(),
+                dados["solicitante"].strip(),
+                dados["prioridade"].strip(),
+                "aberto"
+            )
+        )
+
+        chamado_id = cursor.lastrowid
+
+        registro = conexao.execute(
+            "SELECT * FROM chamados WHERE id = ?",
+            (chamado_id,)
+        ).fetchone()
+
+        chamado = chamado_para_dict(registro)
 
     return jsonify(chamado), 201
 
 
-# 2. LISTAR TODOS OS CHAMADOS
 @app.route("/chamados", methods=["GET"])
 def listar_chamados():
-    """
-    Listar todos os chamados
+    """Listar todos os chamados.
     ---
     tags:
       - Chamados
-    produces:
-      - application/json
     responses:
       200:
-        description: Lista de chamados. Retorna array vazio quando não existem registros.
-        schema:
-          type: array
-          items:
-            type: object
-            properties:
-              id:
-                type: integer
-                example: 1
-              titulo:
-                type: string
-                example: Impressora sem conexão
-              descricao:
-                type: string
-                example: Impressora não está funcionando
-              solicitante:
-                type: string
-                example: Ana
-              prioridade:
-                type: string
-                example: media
-              status:
-                type: string
-                example: aberto
+        description: Lista de chamados. Retorna array vazio se não houver registros.
     """
+    with conectar_banco() as conexao:
+        registros = conexao.execute(
+            "SELECT * FROM chamados ORDER BY id"
+        ).fetchall()
+
+        chamados = [chamado_para_dict(item) for item in registros]
+
     return jsonify(chamados), 200
 
 
-# 3. CONSULTAR CHAMADO POR ID
 @app.route("/chamados/<int:id>", methods=["GET"])
 def consultar_chamado(id):
-    """
-    Consultar um chamado pelo ID
+    """Consultar chamado por ID.
     ---
     tags:
       - Chamados
@@ -158,97 +175,122 @@ def consultar_chamado(id):
         type: integer
         required: true
         description: Identificador do chamado
-        example: 1
     responses:
       200:
         description: Chamado encontrado
       404:
         description: Chamado não encontrado
     """
-    for chamado in chamados:
-        if chamado["id"] == id:
-            return jsonify(chamado), 200
+    with conectar_banco() as conexao:
+        registro = conexao.execute(
+            "SELECT * FROM chamados WHERE id = ?",
+            (id,)
+        ).fetchone()
 
-    return jsonify({
-        "mensagem": "Chamado não encontrado"
-    }), 404
+    if registro is None:
+        return jsonify({"mensagem": "Chamado não encontrado"}), 404
+
+    return jsonify(chamado_para_dict(registro)), 200
 
 
-# 4. ATUALIZAR CHAMADO
 @app.route("/chamados/<int:id>", methods=["PUT"])
 def atualizar_chamado(id):
-    """
-    Atualizar os dados de um chamado existente
+    """Atualizar um chamado.
     ---
     tags:
       - Chamados
-    consumes:
-      - application/json
-    produces:
-      - application/json
     parameters:
       - name: id
         in: path
         type: integer
         required: true
-        description: Identificador do chamado que será atualizado
-        example: 1
       - in: body
         name: chamado
         required: true
-        description: Novos dados do chamado
         schema:
           type: object
           required:
             - titulo
             - descricao
             - solicitante
-            - status
             - prioridade
+            - status
           properties:
             titulo:
               type: string
-              example: Impressora funcionando novamente
+              example: Impressora funcionando
             descricao:
               type: string
-              example: Problema resolvido após manutenção
+              example: Problema corrigido.
             solicitante:
               type: string
-              example: Ana
-            status:
-              type: string
-              example: concluido
+              example: Thalyson
             prioridade:
               type: string
               example: baixa
+            status:
+              type: string
+              example: fechado
     responses:
       200:
-        description: Chamado atualizado com sucesso
+        description: Chamado atualizado
+      400:
+        description: Dados inválidos
       404:
         description: Chamado não encontrado
     """
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
 
-    for chamado in chamados:
-        if chamado["id"] == id:
-            chamado["titulo"] = dados["titulo"]
-            chamado["descricao"] = dados["descricao"]
-            chamado["solicitante"] = dados["solicitante"]
-            chamado["status"] = dados["status"]
-            chamado["prioridade"] = dados["prioridade"]
+    campos = [
+        "titulo",
+        "descricao",
+        "solicitante",
+        "prioridade",
+        "status"
+    ]
 
-            return jsonify(chamado), 200
+    if not validar_dados(dados, campos):
+        return jsonify({
+            "mensagem": "Dados inválidos. Informe todos os campos obrigatórios."
+        }), 400
 
-    return jsonify({
-        "mensagem": "Chamado não encontrado"
-    }), 404
+    with conectar_banco() as conexao:
+        cursor = conexao.execute(
+            """
+            UPDATE chamados
+            SET titulo = ?,
+                descricao = ?,
+                solicitante = ?,
+                prioridade = ?,
+                status = ?
+            WHERE id = ?
+            """,
+            (
+                dados["titulo"].strip(),
+                dados["descricao"].strip(),
+                dados["solicitante"].strip(),
+                dados["prioridade"].strip(),
+                dados["status"].strip(),
+                id
+            )
+        )
+
+        if cursor.rowcount == 0:
+            return jsonify({"mensagem": "Chamado não encontrado"}), 404
+
+        registro = conexao.execute(
+            "SELECT * FROM chamados WHERE id = ?",
+            (id,)
+        ).fetchone()
+
+        chamado = chamado_para_dict(registro)
+
+    return jsonify(chamado), 200
 
 
-# 5. EXCLUIR CHAMADO
 @app.route("/chamados/<int:id>", methods=["DELETE"])
 def excluir_chamado(id):
-    """
-    Excluir um chamado pelo ID
+    """Excluir um chamado.
     ---
     tags:
       - Chamados
@@ -257,23 +299,26 @@ def excluir_chamado(id):
         in: path
         type: integer
         required: true
-        description: Identificador do chamado que será excluído
-        example: 1
     responses:
       204:
-        description: Chamado excluído com sucesso. Sem corpo na resposta.
+        description: Chamado excluído sem corpo de resposta
       404:
         description: Chamado não encontrado
     """
-    for chamado in chamados:
-        if chamado["id"] == id:
-            chamados.remove(chamado)
-            return "", 204
+    with conectar_banco() as conexao:
+        cursor = conexao.execute(
+            "DELETE FROM chamados WHERE id = ?",
+            (id,)
+        )
 
-    return jsonify({
-        "mensagem": "Chamado não encontrado"
-    }), 404
+        if cursor.rowcount == 0:
+            return jsonify({"mensagem": "Chamado não encontrado"}), 404
+
+    return "", 204
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    if not DATABASE.exists():
+        print("Banco não encontrado. Execute: uv run python init_db.py")
+    else:
+        app.run(debug=True)
