@@ -5,6 +5,8 @@ import sqlite3
 from flask import Flask, jsonify, request
 from flasgger import Swagger
 
+from validacao import CAMPOS_POST, CAMPOS_PUT, validar_dados
+
 app = Flask(__name__)
 
 app.config["SWAGGER"] = {
@@ -44,17 +46,17 @@ def chamado_para_dict(registro):
     }
 
 
-def validar_dados(dados, campos):
-    if not isinstance(dados, dict):
-        return False
+def resposta_dados_invalidos(erros):
+    return jsonify({
+        "message": "Dados inválidos.",
+        "errors": erros
+    }), 400
 
-    for campo in campos:
-        valor = dados.get(campo)
 
-        if not isinstance(valor, str) or not valor.strip():
-            return False
-
-    return True
+def resposta_nao_encontrado():
+    return jsonify({
+        "message": "Chamado não encontrado"
+    }), 404
 
 
 @app.route("/", methods=["GET"])
@@ -67,7 +69,9 @@ def inicio():
       200:
         description: API em funcionamento
     """
-    return jsonify({"mensagem": "API de chamados em funcionamento"}), 200
+    return jsonify({
+        "mensagem": "API de chamados em funcionamento"
+    }), 200
 
 
 @app.route("/chamados", methods=["POST"])
@@ -76,12 +80,15 @@ def criar_chamado():
     ---
     tags:
       - Chamados
+    consumes:
+      - application/json
     parameters:
       - in: body
         name: chamado
         required: true
         schema:
           type: object
+          additionalProperties: false
           required:
             - titulo
             - descricao
@@ -90,30 +97,35 @@ def criar_chamado():
           properties:
             titulo:
               type: string
+              minLength: 1
               example: Impressora sem conexão
             descricao:
               type: string
+              minLength: 1
               example: A impressora não conecta ao computador.
             solicitante:
               type: string
+              minLength: 1
               example: Thalyson
             prioridade:
               type: string
+              minLength: 1
+              enum:
+                - baixa
+                - media
+                - alta
               example: media
     responses:
       201:
         description: Chamado cadastrado
       400:
-        description: Dados inválidos
+        description: Dados inválidos. Retorna message e errors por campo.
     """
     dados = request.get_json(silent=True)
+    erros = validar_dados(dados, CAMPOS_POST)
 
-    campos = ["titulo", "descricao", "solicitante", "prioridade"]
-
-    if not validar_dados(dados, campos):
-        return jsonify({
-            "mensagem": "Dados inválidos. Informe todos os campos obrigatórios."
-        }), 400
+    if erros:
+        return resposta_dados_invalidos(erros)
 
     with conectar_banco() as conexao:
         cursor = conexao.execute(
@@ -126,7 +138,7 @@ def criar_chamado():
                 dados["titulo"].strip(),
                 dados["descricao"].strip(),
                 dados["solicitante"].strip(),
-                dados["prioridade"].strip(),
+                dados["prioridade"],
                 "aberto"
             )
         )
@@ -188,7 +200,7 @@ def consultar_chamado(id):
         ).fetchone()
 
     if registro is None:
-        return jsonify({"mensagem": "Chamado não encontrado"}), 404
+        return resposta_nao_encontrado()
 
     return jsonify(chamado_para_dict(registro)), 200
 
@@ -199,16 +211,20 @@ def atualizar_chamado(id):
     ---
     tags:
       - Chamados
+    consumes:
+      - application/json
     parameters:
       - name: id
         in: path
         type: integer
         required: true
+        description: Identificador do chamado
       - in: body
         name: chamado
         required: true
         schema:
           type: object
+          additionalProperties: false
           required:
             - titulo
             - descricao
@@ -218,44 +234,59 @@ def atualizar_chamado(id):
           properties:
             titulo:
               type: string
+              minLength: 1
               example: Impressora funcionando
             descricao:
               type: string
+              minLength: 1
               example: Problema corrigido.
             solicitante:
               type: string
+              minLength: 1
               example: Thalyson
             prioridade:
               type: string
+              minLength: 1
+              enum:
+                - baixa
+                - media
+                - alta
               example: baixa
             status:
               type: string
+              minLength: 1
+              enum:
+                - aberto
+                - em_andamento
+                - fechado
               example: fechado
     responses:
       200:
         description: Chamado atualizado
       400:
-        description: Dados inválidos
+        description: Dados inválidos. Retorna message e errors por campo.
       404:
         description: Chamado não encontrado
     """
+    # Primeiro verifica se o chamado existe.
+    with conectar_banco() as conexao:
+        existente = conexao.execute(
+            "SELECT id FROM chamados WHERE id = ?",
+            (id,)
+        ).fetchone()
+
+    if existente is None:
+        return resposta_nao_encontrado()
+
+    # Só valida e atualiza depois de confirmar a existência.
     dados = request.get_json(silent=True)
+    erros = validar_dados(dados, CAMPOS_PUT)
 
-    campos = [
-        "titulo",
-        "descricao",
-        "solicitante",
-        "prioridade",
-        "status"
-    ]
-
-    if not validar_dados(dados, campos):
-        return jsonify({
-            "mensagem": "Dados inválidos. Informe todos os campos obrigatórios."
-        }), 400
+    if erros:
+        return resposta_dados_invalidos(erros)
 
     with conectar_banco() as conexao:
-        cursor = conexao.execute(
+        conexao.execute(
             """
             UPDATE chamados
             SET titulo = ?,
@@ -269,14 +300,11 @@ def atualizar_chamado(id):
                 dados["titulo"].strip(),
                 dados["descricao"].strip(),
                 dados["solicitante"].strip(),
-                dados["prioridade"].strip(),
-                dados["status"].strip(),
+                dados["prioridade"],
+                dados["status"],
                 id
             )
         )
-
-        if cursor.rowcount == 0:
-            return jsonify({"mensagem": "Chamado não encontrado"}), 404
 
         registro = conexao.execute(
             "SELECT * FROM chamados WHERE id = ?",
@@ -312,7 +340,7 @@ def excluir_chamado(id):
         )
 
         if cursor.rowcount == 0:
-            return jsonify({"mensagem": "Chamado não encontrado"}), 404
+            return resposta_nao_encontrado()
 
     return "", 204
 

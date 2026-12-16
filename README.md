@@ -125,3 +125,48 @@ A pasta `instance/` não deve ser enviada ao GitHub, pois contém o banco de dad
 ## Testes
 
 Os testes funcionais e de persistência estão documentados no arquivo `TESTES.md`.
+
+## Validação dos dados – Semana 05
+
+A API realiza validações nos dados recebidos durante o cadastro e a atualização dos chamados.
+
+### Regras de validação
+
+- Todos os campos obrigatórios devem ser enviados.
+- Os campos devem conter valores do tipo texto.
+- Não são aceitos valores nulos.
+- Não são aceitos textos vazios ou contendo apenas espaços.
+- Campos adicionais não são permitidos.
+- A prioridade deve ser: baixa, media ou alta.
+- O status deve ser: aberto, em_andamento ou fechado.
+
+### Cadastro – POST /chamados
+
+Campos obrigatórios:
+- titulo
+- descricao
+- solicitante
+- prioridade
+
+O ID é gerado automaticamente pelo banco de dados e o status inicial é definido como aberto.
+
+### Atualização – PUT /chamados/{id}
+
+Campos obrigatórios:
+- titulo
+- descricao
+- solicitante
+- prioridade
+- status
+
+O ID deve ser informado somente na URL.
+
+### Respostas de validação
+
+- HTTP 400: dados inválidos.
+- HTTP 404: chamado não encontrado.
+- HTTP 201: chamado cadastrado.
+- HTTP 200: consulta ou atualização realizada.
+- HTTP 204: chamado excluído com sucesso.
+
+As respostas de erro utilizam JSON com as propriedades message e errors.
